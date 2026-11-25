@@ -12,6 +12,12 @@ parameters:
   - name: unitTestRunsettings
     type: string
     default: '$(System.DefaultWorkingDirectory)\nano.runsettings'
+  - name: pathToCustomTestAdapters
+    type: string
+    default: ''
+  - name: minimumExpectedTests
+    type: number
+    default: 0
   - name: packagesDirectory
     type: string
     default: '$(Build.SourcesDirectory)/packages'
@@ -59,3 +65,6 @@ steps:
     runTestsInIsolation: true
     collectDumpOn: always
     runSettingsFile: '${{ parameters.unitTestRunsettings }}'
+    pathtoCustomTestAdapters: '${{ parameters.pathToCustomTestAdapters }}'
+    minimumExpectedTests: ${{ parameters.minimumExpectedTests }}
+    failOnMinTestsNotRun: ${{ gt(parameters.minimumExpectedTests, 0) }}

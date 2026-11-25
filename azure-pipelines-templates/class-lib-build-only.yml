@@ -30,6 +30,12 @@ parameters:
   - name: unitTestRunsettings
     type: string
     default: '$(System.DefaultWorkingDirectory)\.runsettings'
+  - name: unitTestAdaptersPath
+    type: string
+    default: ''
+  - name: minimumExpectedTests
+    type: number
+    default: 0
   - name: usePreviewBuild
     type: boolean
     default: false
@@ -144,6 +150,8 @@ steps:
   parameters:
     runUnitTests: '${{ parameters.runUnitTests }}'
     unitTestRunsettings: '${{ parameters.unitTestRunsettings }}'
+    pathToCustomTestAdapters: '${{ parameters.unitTestAdaptersPath }}'
+    minimumExpectedTests: ${{ parameters.minimumExpectedTests }}
 
 - template: get-assembly-native-version.yml
 
