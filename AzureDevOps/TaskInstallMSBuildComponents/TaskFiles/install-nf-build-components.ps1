@@ -131,7 +131,8 @@ else
     {
         $releaseUri = "https://api.github.com/repos/nanoframework/nf-Visual-Studio-extension/releases?per_page=100&page=$releasePage"
         $response = Invoke-WebRequest -Uri $releaseUri -Headers $headers -UseBasicParsing
-        $releases = @($response.Content | ConvertFrom-Json)
+        $parsedReleases = $response.Content | ConvertFrom-Json
+        $releases = @($parsedReleases)
         $finalReleases = @($releases | Where-Object { -not $_.draft })
 
         if(-not $vs2022Release)
