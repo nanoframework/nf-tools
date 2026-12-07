@@ -68,3 +68,29 @@ steps:
     pathtoCustomTestAdapters: '${{ parameters.pathToCustomTestAdapters }}'
     minimumExpectedTests: ${{ parameters.minimumExpectedTests }}
     failOnMinTestsNotRun: ${{ gt(parameters.minimumExpectedTests, 0) }}
+
+- powershell: |
+    $minimum = [Math]::Max(${{ parameters.minimumExpectedTests }}, 1)
+    $executed = 0
+
+    foreach($file in Get-ChildItem -Path '$(Agent.TempDirectory)\TestResults' -Filter *.trx -Recurse -ErrorAction SilentlyContinue)
+    {
+      [xml]$trx = Get-Content -LiteralPath $file.FullName -Raw
+      $executed += [int]$trx.TestRun.ResultSummary.Counters.executed
+    }
+
+    Write-Host "Unit tests executed: $executed (minimum expected: $minimum)"
+
+    if($executed -lt $minimum)
+    {
+      Write-Host "##vso[task.logissue type=error]Only $executed unit tests were executed, expected at least $minimum."
+      exit 1
+    }
+  condition: >-
+    and(
+      succeeded(),
+      ${{ parameters.runUnitTests }},
+      ne(variables['StartReleaseCandidate'], 'true'),
+      not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+    )
+  displayName: 'Check executed unit tests count'
