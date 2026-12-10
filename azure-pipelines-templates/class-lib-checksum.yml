@@ -220,12 +220,16 @@ steps:
     flattenFolders: true
 
 - task: PublishPipelineArtifact@1
-  condition: not(canceled())
+  condition: >-
+    and(
+      failed(),
+      eq(variables['CHECKSUM_MISMATCH'], 'true')
+    )
   continueOnError: true
   displayName: Publish stubs artifact (checksum mismatch)
   inputs:
     targetPath: '$(Build.ArtifactStagingDirectory)'
-    artifactName: stubs
+    artifactName: $(STUBS_ARTIFACT_NAME)
     artifactType: pipeline
 
 # Create a GitHub issue in nanoframework/Home and comment on the PR when a mismatch is detected.
@@ -265,8 +269,8 @@ steps:
       $orgUrl      = $env:SYSTEM_TEAMFOUNDATIONCOLLECTIONURI.TrimEnd('/')
       $artifactUrl = "$orgUrl/$env:SYSTEM_TEAMPROJECT/_build/results?buildId=$env:BUILD_BUILDID&view=artifacts&type=publishedArtifacts"
       # Direct zip download — works without auth for public ADO projects, or use the az CLI command below
-      $stubsZipUrl = "$orgUrl/$env:SYSTEM_TEAMPROJECT/_apis/build/builds/$env:BUILD_BUILDID/artifacts?artifactName=stubs&api-version=7.1&`$format=zip"
-      $azDlCmd     = "az pipelines runs artifact download --run-id $env:BUILD_BUILDID --artifact-name stubs --path ./stubs --org $orgUrl --project `"$env:SYSTEM_TEAMPROJECT`""
+      $stubsZipUrl = "$orgUrl/$env:SYSTEM_TEAMPROJECT/_apis/build/builds/$env:BUILD_BUILDID/artifacts?artifactName=$env:STUBS_ARTIFACT_NAME&api-version=7.1&`$format=zip"
+      $azDlCmd     = "az pipelines runs artifact download --run-id $env:BUILD_BUILDID --artifact-name $env:STUBS_ARTIFACT_NAME --path ./stubs --org $orgUrl --project `"$env:SYSTEM_TEAMPROJECT`""
       $issueTitle  = "Update $packageName declaration"
       $homeRepo    = "nanoframework/Home"
 

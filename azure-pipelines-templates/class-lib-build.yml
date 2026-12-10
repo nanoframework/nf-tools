@@ -305,11 +305,16 @@ steps:
       not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
     )
 
+- pwsh: |
+    $suffix = if ([int]$env:SYSTEM_JOBATTEMPT -gt 1) { "-$env:SYSTEM_JOBATTEMPT" } else { "" }
+    Write-Host "##vso[task.setvariable variable=DEPLOYABLES_ARTIFACT_NAME]deployables$suffix"
+  displayName: Set deployables artifact name
+
 # publish artifacts (only possible if this is not a PR originated on a fork)
 - task: PublishPipelineArtifact@1
   inputs:
     targetPath: '$(Build.ArtifactStagingDirectory)'
-    artifactName: deployables
+    artifactName: $(DEPLOYABLES_ARTIFACT_NAME)
     artifactType: pipeline
   condition: >-
     and(

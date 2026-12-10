@@ -20,11 +20,17 @@ steps:
     TargetFolder: '$(Build.ArtifactStagingDirectory)/Stubs'
     flattenFolders: true
 
+- pwsh: |
+    $suffix = if ([int]$env:SYSTEM_JOBATTEMPT -gt 1) { "-$env:SYSTEM_JOBATTEMPT" } else { "" }
+    Write-Host "##vso[task.setvariable variable=STUBS_ARTIFACT_NAME]stubs$suffix"
+  condition: not(canceled())
+  displayName: Set stubs artifact name
+
 # publish artifacts (PR builds only)
 - task: PublishPipelineArtifact@1
   inputs:
     targetPath: '$(Build.ArtifactStagingDirectory)'
-    artifactName: stubs
+    artifactName: $(STUBS_ARTIFACT_NAME)
     artifactType: pipeline
   condition: >-
     and(
