@@ -202,7 +202,7 @@ steps:
 
 # Ensure stubs are always available when a mismatch is detected, regardless of whether
 # earlier steps (e.g. unit tests) failed and prevented class-lib-stubs.yml from publishing.
-- task: CopyFiles@1
+- task: CopyFiles@2
   condition: >-
     and(
       not(canceled()),

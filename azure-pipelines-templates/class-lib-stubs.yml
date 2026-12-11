@@ -3,7 +3,7 @@
 
 steps:
 
-- task: CopyFiles@1
+- task: CopyFiles@2
   condition: >-
     and(
       succeeded(),

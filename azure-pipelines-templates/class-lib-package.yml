@@ -55,7 +55,7 @@ steps:
     command: 'custom' 
     arguments: 'pack ${{ parameters.nugetPackageName }}.nuspec -Version $(MY_NUGET_VERSION) -Symbols -SymbolPackageFormat snupkg -properties nativeVersion="$(NF_ASSEMBLY_NATIVE_VERSION)";commit="$(Build.SourceVersion)";checksum="$(NF_NATIVE_ASSEMBLY_CHECKSUM)";nativeContractHash="$(NF_NATIVE_CONTRACT_HASH)"'
 
-- task: CopyFiles@1
+- task: CopyFiles@2
   condition: >-
     and(
       succeeded(),
