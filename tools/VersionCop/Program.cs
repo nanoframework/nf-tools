@@ -3,6 +3,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.CommandLine;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
@@ -22,12 +23,59 @@ class Program
     private static bool _isGitHubActions;
     private static bool _isAzureDevOps;
 
+    static int Main(string[] args)
+    {
+        Option<string> solutionToCheckOption = new("--solution-to-check")
+        {
+            Description = "Path to the solution to check.",
+            Required = true
+        };
+
+        Option<string> workingDirectoryOption = new("--working-directory")
+        {
+            Description = "Path of the working directory where solutions will be searched."
+        };
+
+        Option<string> nuspecFileOption = new("--nuspec-file")
+        {
+            Description = "Path of nuspec file to be used for version check."
+        };
+
+        Option<bool> analyseNuspecOption = new("--analyse-nuspec")
+        {
+            Description = "Perform analysis of nuspec reporting dependencies that can be removed."
+        };
+
+        Option<string> excludePathsOption = new("--exclude-paths")
+        {
+            Description = "Comma-separated list of paths to exclude from the search."
+        };
+
+        RootCommand rootCommand = new(".NET nanoFramework tool to check for version mismatches in nanoFramework builds.")
+        {
+            solutionToCheckOption,
+            workingDirectoryOption,
+            nuspecFileOption,
+            analyseNuspecOption,
+            excludePathsOption
+        };
+
+        rootCommand.SetAction(parseResult => Run(
+            parseResult.GetValue(solutionToCheckOption),
+            parseResult.GetValue(workingDirectoryOption),
+            parseResult.GetValue(nuspecFileOption),
+            parseResult.GetValue(analyseNuspecOption),
+            parseResult.GetValue(excludePathsOption)));
+
+        return rootCommand.Parse(args).Invoke();
+    }
+
     /// <param name="solutionToCheck">Path to the solution to check.</param>
     /// <param name="workingDirectory">Path of the working directory where solutions will be searched.</param>
     /// <param name="nuspecFile">Path of nuspec file to be used for version check.</param>
     /// <param name="analyseNuspec"><see langword="true"/> to perform analysis of nuspec reporting dependencies that can be removed.</param>
     /// <param name="excludePaths">Comma-separated list of paths to exclude from the search.</param>
-    static int Main(
+    private static int Run(
         string solutionToCheck,
         string workingDirectory = null,
         string nuspecFile = null,
@@ -83,7 +131,7 @@ class Program
             }
             else
             {
-                WriteError($"❌ Nuspec file '{solutionToCheck}' does not exist!");
+                WriteError($"❌ Nuspec file '{nuspecFile}' does not exist!");
                 return 1;
             }
         }
