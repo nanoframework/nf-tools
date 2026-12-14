@@ -5,6 +5,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.CommandLine;
 using System.IO;
 using System.Linq;
 using System.Net.Http;
@@ -40,6 +41,125 @@ namespace nanoFramework.Tools.DependencyUpdater
         private static bool _isGitHubActions;
         private static bool _isAzureDevOps;
 
+        static int Main(string[] args)
+        {
+            Option<string> workingDirectoryOption = new("--working-directory")
+            {
+                Description = "Working directory. Defaults to the current directory."
+            };
+
+            Option<bool> stablePackagesOption = new("--stable-packages")
+            {
+                Description = "Use stable NuGet package versions. This is the default configuration."
+            };
+
+            Option<bool> previewPackagesOption = new("--preview-packages")
+            {
+                Description = "Use preview NuGet package versions."
+            };
+
+            Option<bool> solutionsToCheckOption = new("--solutions-to-check")
+            {
+                Description = "Update the listed .sln or .slnx solutions. When neither workflow option is specified, use the only solution in the working directory."
+            };
+
+            Option<bool> reposToUpdateOption = new("--repos-to-update")
+            {
+                Description = "List of repository(es) to update."
+            };
+
+            Option<string> exclusionListOption = new("--exclusion-list")
+            {
+                Description = "List of solution names to exclude from the update. Comma separated, name only."
+            };
+
+            Option<string> branchToPrOption = new("--branch-to-pr")
+            {
+                Description = "Name of the branch to submit PR with updates. Default is 'main'.",
+                DefaultValueFactory = _ => "main"
+            };
+
+            Option<string> gitHubUserOption = new("--git-hub-user")
+            {
+                Description = "Name of the git hub users. Used for creating PR and authentication. Default is 'nfbot'",
+                DefaultValueFactory = _ => "nfbot"
+            };
+
+            Option<string> gitHubEmailOption = new("--git-hub-email")
+            {
+                Description = "Email of the git hub users. Used for creating commits. Default is 'nanoframework@outlook.com'",
+                DefaultValueFactory = _ => "nanoframework@outlook.com"
+            };
+
+            Option<string> nugetConfigOption = new("--nuget-config")
+            {
+                Description = "Path to nuget.config file to use for update operations. Leave empty to use 'nuget.org'"
+            };
+
+            Option<string> repoOwnerOption = new("--repo-owner")
+            {
+                Description = "Github repository owner (https://github.com/[repoOwner]/repositoryName). If not provided, created based on github repository url where the tool was invoked."
+            };
+
+            Option<string> gitHubAuthOption = new("--git-hub-auth")
+            {
+                Description = "GitHub authentication token. If not provided, the tool will try to use the GITHUB_TOKEN environment variable."
+            };
+
+            Option<bool> useGitTokenForCloneOption = new("--use-git-token-for-clone")
+            {
+                Description = "Set to true if you trying to update private GitHub repository. Default is false."
+            };
+
+            Option<bool> localUpdateOption = new("--local-update")
+            {
+                Description = "Perform the update locally without creating a PR or pushing to GitHub. When set, GitHub token and PR-related parameters are not required."
+            };
+
+            Argument<string[]> targetsArgument = new("args")
+            {
+                Description = "List of Solutions files to check or repositories to update, according to '--solutions-to-check' or '--repos-to-update'."
+            };
+
+            RootCommand rootCommand = new(".NET nanoFramework tool to update nanoFramework dependencies in class libraries.")
+            {
+                targetsArgument,
+                workingDirectoryOption,
+                stablePackagesOption,
+                previewPackagesOption,
+                solutionsToCheckOption,
+                reposToUpdateOption,
+                exclusionListOption,
+                branchToPrOption,
+                gitHubUserOption,
+                gitHubEmailOption,
+                nugetConfigOption,
+                repoOwnerOption,
+                gitHubAuthOption,
+                useGitTokenForCloneOption,
+                localUpdateOption
+            };
+
+            rootCommand.SetAction(parseResult => Run(
+                parseResult.GetValue(workingDirectoryOption),
+                parseResult.GetValue(stablePackagesOption),
+                parseResult.GetValue(previewPackagesOption),
+                parseResult.GetValue(solutionsToCheckOption),
+                parseResult.GetValue(reposToUpdateOption),
+                parseResult.GetValue(exclusionListOption),
+                parseResult.GetValue(branchToPrOption),
+                parseResult.GetValue(gitHubUserOption),
+                parseResult.GetValue(gitHubEmailOption),
+                parseResult.GetValue(nugetConfigOption),
+                parseResult.GetValue(repoOwnerOption),
+                parseResult.GetValue(gitHubAuthOption),
+                parseResult.GetValue(useGitTokenForCloneOption),
+                parseResult.GetValue(localUpdateOption),
+                parseResult.GetValue(targetsArgument)));
+
+            return rootCommand.Parse(args).Invoke();
+        }
+
         /// <summary>
         /// 
         /// </summary>
@@ -58,22 +178,22 @@ namespace nanoFramework.Tools.DependencyUpdater
         /// <param name="useGitTokenForClone">Set to true if you trying to update private GitHub repository. Default is false.</param>
         /// <param name="localUpdate">Perform the update locally without creating a PR or pushing to GitHub. When set, GitHub token and PR-related parameters are not required.</param>
         /// <param name="args">List of Solutions files to check or repositories to update. According to option specified with <paramref name="solutionsToCheck"/> or <paramref name="reposToUpdate"/>.</param>
-        static void Main(
-            string workingDirectory = null,
-            bool stablePackages = false,
-            bool previewPackages = false,
-            bool solutionsToCheck = false,
-            bool reposToUpdate = false,
-            string exclusionList = null,
-            string branchToPr = "main",
-            string gitHubUser = "nfbot",
-            string gitHubEmail = "nanoframework@outlook.com",
-            string nugetConfig = null,
-            string repoOwner = null,
-            string gitHubAuth = null,
-            bool useGitTokenForClone = false,
-            bool localUpdate = false,
-            string[] args = null)
+        private static void Run(
+            string workingDirectory,
+            bool stablePackages,
+            bool previewPackages,
+            bool solutionsToCheck,
+            bool reposToUpdate,
+            string exclusionList,
+            string branchToPr,
+            string gitHubUser,
+            string gitHubEmail,
+            string nugetConfig,
+            string repoOwner,
+            string gitHubAuth,
+            bool useGitTokenForClone,
+            bool localUpdate,
+            string[] args)
         {
             // ensure console output supports UTF-8 (required for emoji/icons)
             Console.OutputEncoding = System.Text.Encoding.UTF8;
