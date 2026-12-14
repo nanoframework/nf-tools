@@ -106,7 +106,8 @@ namespace nanoFramework.Tools.DependencyUpdater
                 Description = "GitHub authentication token. If not provided, the tool will try to use the GITHUB_TOKEN environment variable."
             };
 
-            Option<bool> useGitTokenForCloneOption = new("--use-git-token-for-clone")
+            // "--use-token-for-clone" is the name passed by the nanodu GitHub Action
+            Option<bool> useGitTokenForCloneOption = new("--use-git-token-for-clone", "--use-token-for-clone")
             {
                 Description = "Set to true if you trying to update private GitHub repository. Default is false."
             };
