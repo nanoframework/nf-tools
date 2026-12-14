@@ -1,0 +1,50 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+parameters:
+  - name: project
+    type: string
+  - name: packageId
+    type: string
+
+steps:
+- task: PowerShell@2
+  displayName: Pack SDK project
+  condition: >-
+    and(
+      succeeded(),
+      eq(variables['StartReleaseCandidate'], false),
+      not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+    )
+  inputs:
+    targetType: inline
+    script: |
+      $ErrorActionPreference = 'Stop'
+      $packagePath = Join-Path $env:PACKAGE_OUTPUT "$env:PACKAGE_ID.$env:PACKAGE_VERSION.nupkg"
+      if (Test-Path -LiteralPath $packagePath) {
+        throw "Package already exists before packing: $packagePath"
+      }
+
+      $arguments = @(
+        'pack', $env:PROJECT_PATH, '--no-build',
+        '--configuration', $env:BUILD_CONFIGURATION,
+        '--output', $env:PACKAGE_OUTPUT,
+        '--include-symbols',
+        "-p:PackageId=$env:PACKAGE_ID",
+        "-p:PackageVersion=$env:PACKAGE_VERSION",
+        "-p:RepositoryCommit=$env:SOURCE_VERSION",
+        '-p:SymbolPackageFormat=snupkg'
+      )
+      & dotnet @arguments
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      if (-not (Test-Path -LiteralPath $packagePath -PathType Leaf)) {
+        throw "Expected package was not created: $packagePath"
+      }
+  env:
+    PROJECT_PATH: ${{ parameters.project }}
+    PACKAGE_ID: ${{ parameters.packageId }}
+    BUILD_CONFIGURATION: $(buildConfiguration)
+    PACKAGE_VERSION: $(MY_NUGET_VERSION)
+    SOURCE_VERSION: $(Build.SourceVersion)
+    PACKAGE_OUTPUT: $(Build.ArtifactStagingDirectory)
