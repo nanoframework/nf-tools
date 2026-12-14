@@ -2,7 +2,7 @@
 
 ## Build and test
 
-- Prerequisite: use a Windows environment for .NET projects and Azure/Visual Studio tooling. VersionCop and DependencyUpdater target `net9.0`; the GitHub bot targets `net8.0`; the profiler targets `net6.0-windows`.
+- Prerequisite: use a Windows environment for .NET projects and Azure/Visual Studio tooling. VersionCop and DependencyUpdater target `net10.0`; the GitHub bot targets `net8.0`; the profiler targets `net6.0-windows`.
 - Restore and build VersionCop:
   ```powershell
   dotnet restore .\tools\VersionCop\nanoFramework.VersionCop.sln
@@ -53,7 +53,7 @@
 
 - Follow `.editorconfig`: 4-space indentation and CRLF for repository text files, UTF-8 BOM for C# where configured, braces and namespace names as already established, and private/internal fields prefixed `_`.
 - Preserve the license headers from neighboring C# and workflow files.
-- VersionCop CLI parameters map directly to System.CommandLine.DragonFruit Main parameters. Add or rename a parameter only with matching XML documentation and PowerShell/Azure template call updates.
+- VersionCop CLI parameters are System.CommandLine `RootCommand` options declared in `Main` and passed to `Run`. Add or rename an option only with a matching description and PowerShell/Azure template call updates.
 - NuGet lookups and package caches in VersionCop belong in the existing static cache flow; do not introduce repeated resolution for packages already represented in `_packageDependencyCache`.
 - Preserve the CoreLibrary special case and `.nfproj` requirement. `nanoFramework.CoreLibrary.sln`/`.slnx` is intentionally skipped; other solutions without `.nfproj` projects fail.
 - Search package config locations under the working directory, but honor `--exclude-paths` as comma-separated absolute paths or relative path segments.
