@@ -47,6 +47,7 @@
 - VersionCop has a deliberately small public surface: `Program.cs` contains the console entry point and all checks. It validates that a solution contains `.nfproj` projects, supports both `.sln` and `.slnx`, resolves packages from nuget.org, caches dependency metadata, and reports CI-specific GitHub Actions/Azure Pipelines log annotations.
 - Nuspec handling is part of the VersionCop workflow: callers can provide `--nuspec-file`; otherwise the tool searches the solution and project directories for matching nuspec files. `--analyse-nuspec` identifies declarations that may be removable during PR validation.
 - Azure pipelines consume the packaged `nanovc` tool from `azure-pipelines-templates/versions-check.yml`; release packaging and signing live in `azure-pipelines.yml`.
+- `azure-pipelines-templates/v2` contains SDK-style class-library templates: `class-lib-build-only.yml` restores and builds, `class-lib-package.yml` packs one previously built project with `dotnet pack --no-build`, and `class-lib-publish.yml` wraps the existing split publish template. See its `README.md` for usage.
 - Repository versioning is controlled by Nerdbank.GitVersioning data in `tools/VersionCop/version.json`; do not hard-code release versions.
 
 ## Conventions
@@ -59,4 +60,5 @@
 - Search package config locations under the working directory, but honor `--exclude-paths` as comma-separated absolute paths or relative path segments.
 - Keep output suitable for three environments: plain console, GitHub Actions (`::group::`, `::error::`, `::warning::`), and Azure Pipelines (`##[group]`, `##vso[task.logissue ...]`).
 - CI workflow path filters are significant: changes under `tools/VersionCop` trigger the VersionCop Azure pipeline job, while Azure DevOps task publishing is triggered only for its manifest/task paths.
+- Preserve the existing non-`v2` templates for legacy pipelines. The SDK-only `v2` templates do not install legacy nanoFramework MSBuild components or run VersionCop.
 - For Azure-related changes, use Azure tooling and Azure deployment best practices.
