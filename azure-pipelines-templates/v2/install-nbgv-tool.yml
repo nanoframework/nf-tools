@@ -1,0 +1,49 @@
+# Copyright (c) .NET Foundation and Contributors
+# See LICENSE file in the project root for full license information.
+
+parameters:
+  # Set to false in later jobs to export version variables without overwriting the build number.
+  - name: setBuildId
+    type: boolean
+    default: true
+
+steps:
+
+  #######################################
+  # # need to have this here when there is a new release that hasn't made it to the CI VMs
+  # - task: DotNetCoreCLI@2  
+  #   displayName: Update NBGV tool
+  #   condition: succeeded()
+  #   inputs:
+  #     command: custom
+  #     custom: tool
+  #     arguments: update -g nbgv
+
+  - script: nbgv --version
+    condition: succeeded()
+    displayName: Show nbgv version
+
+  - ${{ if parameters.setBuildId }}:
+    - script: nbgv cloud -a -c
+      condition: succeeded()
+      displayName: Set build number
+  - ${{ else }}:
+    - script: nbgv cloud -a -c --skip-cloud-build-number
+      condition: succeeded()
+      displayName: Set version variables
+
+  - task: PowerShell@2
+    condition: and(succeeded(), eq(variables['StartReleaseCandidate'], false))
+    displayName: Get NuGet build number
+    inputs:
+      targetType: 'inline'
+      script: |
+        if ([string]::IsNullOrWhiteSpace($env:NBGV_NuGetPackageVersion)) {
+            throw "NBGV_NuGetPackageVersion is not set. 'nbgv cloud -a' must run before this step."
+        }
+
+        Write-Host "NuGet build is: $env:NBGV_NuGetPackageVersion"
+        Write-Host "Assembly version is: $env:NBGV_AssemblyVersion"
+
+        # MY_NUGET_VERSION is kept as an alias for steps that consume it (GitHub release, update dependents)
+        Write-Host "$("##vso[task.setvariable variable=MY_NUGET_VERSION]")$env:NBGV_NuGetPackageVersion"

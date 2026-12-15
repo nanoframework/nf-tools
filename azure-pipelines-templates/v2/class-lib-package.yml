@@ -30,11 +30,10 @@ steps:
         '--configuration', $env:BUILD_CONFIGURATION,
         '--output', $env:PACKAGE_OUTPUT,
         '--include-symbols',
-        "-p:PackageId=$env:PACKAGE_ID",
-        "-p:PackageVersion=$env:PACKAGE_VERSION",
         "-p:RepositoryCommit=$env:SOURCE_VERSION",
         '-p:SymbolPackageFormat=snupkg'
       )
+
       & dotnet @arguments
       if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -45,6 +44,6 @@ steps:
     PROJECT_PATH: ${{ parameters.project }}
     PACKAGE_ID: ${{ parameters.packageId }}
     BUILD_CONFIGURATION: $(buildConfiguration)
-    PACKAGE_VERSION: $(MY_NUGET_VERSION)
+    PACKAGE_VERSION: $(NBGV_NuGetPackageVersion)
     SOURCE_VERSION: $(Build.SourceVersion)
     PACKAGE_OUTPUT: $(Build.ArtifactStagingDirectory)

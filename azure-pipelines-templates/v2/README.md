@@ -23,5 +23,9 @@ steps:
 - template: azure-pipelines-templates/v2/class-lib-publish.yml@templates
 ```
 
+The package version is the Nerdbank.GitVersioning version (`NBGV_NuGetPackageVersion`).
+`v2/install-nbgv-tool.yml` (used by `class-lib-build-only.yml`) makes
+`MY_NUGET_VERSION` only an alias of that value;
+
 `class-lib-publish.yml` retains the existing split template's `baseBranchName`
 gate. Include `create-github-release.yml` separately when required.
