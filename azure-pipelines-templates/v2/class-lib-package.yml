@@ -44,6 +44,6 @@ steps:
     PROJECT_PATH: ${{ parameters.project }}
     PACKAGE_ID: ${{ parameters.packageId }}
     BUILD_CONFIGURATION: $(buildConfiguration)
-    PACKAGE_VERSION: $(NBGV_NuGetPackageVersion)
+    PACKAGE_VERSION: $(MY_NUGET_VERSION)
     SOURCE_VERSION: $(Build.SourceVersion)
     PACKAGE_OUTPUT: $(Build.ArtifactStagingDirectory)
