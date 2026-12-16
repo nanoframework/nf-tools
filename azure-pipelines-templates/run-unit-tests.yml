@@ -30,6 +30,7 @@ steps:
       not(${{ parameters.skipInstall }}),
       succeeded(),
       ${{ parameters.runUnitTests }},
+      ne(variables['processPrLabels.SKIP_UNIT_TESTS'], 'true'),
       ne(variables['StartReleaseCandidate'], 'true'),
       not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
     )
@@ -42,6 +43,7 @@ steps:
     and(
       succeeded(),
       ${{ parameters.runUnitTests }},
+      ne(variables['processPrLabels.SKIP_UNIT_TESTS'], 'true'),
       ne(variables['StartReleaseCandidate'], 'true'),
       not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
     )
@@ -90,6 +92,7 @@ steps:
     and(
       succeeded(),
       ${{ parameters.runUnitTests }},
+      ne(variables['processPrLabels.SKIP_UNIT_TESTS'], 'true'),
       ne(variables['StartReleaseCandidate'], 'true'),
       not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
     )
