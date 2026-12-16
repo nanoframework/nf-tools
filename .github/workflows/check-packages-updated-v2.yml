@@ -1,0 +1,90 @@
+﻿# Copyright (c) .NET Foundation and Contributors
+# See LICENSE file in the project root for full license information.
+name: Check SDK NuGet package versions
+
+on:
+  workflow_call:
+    inputs:
+      solution_location:
+        default: .
+        type: string
+      solution:
+        description: Solution path relative to solution_location; empty selects the only top-level solution.
+        default: ''
+        type: string
+      sdkVersion:
+        default: 10.0.x
+        type: string
+      prerelease:
+        description: 'dotnet-outdated prerelease policy: Auto, Always, or Never.'
+        default: Auto
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check_nugets_using_latest_version:
+    name: SDK NuGets using latest version
+    timeout-minutes: 15
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ inputs.sdkVersion }}
+      - name: Install package updater
+        shell: pwsh
+        run: |
+          dotnet tool install dotnet-outdated-tool --version 4.9.0 --tool-path "$env:RUNNER_TEMP\dotnet-tools"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check NuGets updated
+        shell: pwsh
+        env:
+          SOLUTION_LOCATION: ${{ inputs.solution_location }}
+          SOLUTION: ${{ inputs.solution }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:PRERELEASE -notin @('Auto', 'Always', 'Never')) { throw 'prerelease must be Auto, Always, or Never.' }
+          Set-Location -LiteralPath $env:SOLUTION_LOCATION
+          $solutions = if ($env:SOLUTION) {
+            @(Get-ChildItem -Path $env:SOLUTION -File)
+          } else {
+            @(Get-ChildItem -File | Where-Object { $_.Extension -in @('.sln', '.slnx') })
+          }
+          if (@($solutions).Count -ne 1 -or $solutions.Extension -notin @('.sln', '.slnx')) {
+            throw 'Specify exactly one .sln or .slnx solution.'
+          }
+          $solution = $solutions.FullName
+
+          # Changes are confined to this disposable checkout, like the v1 NuGet check.
+          $env:RestoreLockedMode = 'false'
+          dotnet restore $solution --use-lock-file
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          # dotnet-outdated can report success when a package is unavailable at its sources.
+          $sourceJson = dotnet list $solution package --outdated --format json --include-prerelease --no-restore
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $sourceReport = ($sourceJson -join "`n") | ConvertFrom-Json
+          foreach ($package in $sourceReport.projects.frameworks.topLevelPackages) {
+            if (-not $package.resolvedVersion -or $package.latestVersion -notmatch '^\d+\.\d+') {
+              throw "Unable to resolve $($package.id). Check NuGet sources and credentials."
+            }
+          }
+
+          & "$env:RUNNER_TEMP\dotnet-tools\dotnet-outdated.exe" $solution --upgrade --no-restore --pre-release $env:PRERELEASE --exclude nanoFramework.NET.Sdk
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          dotnet restore $solution --use-lock-file --force-evaluate
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $repoStatus = git status --short --untracked-files=normal
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($repoStatus) {
+            Write-Host 'Some NuGet packages or lock files are not up to date. Update them and commit the changes:'
+            Write-Host ($repoStatus -join "`n")
+            exit 1
+          }
+          Write-Host 'All NuGet packages and lock files are up to date.'

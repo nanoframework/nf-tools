@@ -12,6 +12,7 @@ This repo contains various tools that are required in **nanoFramework** developm
 
 - [Azure DevOps extensions](AzureDevOps) Extensions used in build pipelines for our repositories.
 - [Azure Pipelines Templates](azure-pipelines-templates) Azure Pipelines templates for our repositories.
+- [GitHub Actions workflows](.github/workflows/README.md) Reusable package checks, including the SDK-style v2 workflow.
 - [GitHub-bot](AzureFunction-github-bot) Azure Function project for **nanoFramework** GitHub bot which help with managing various aspects of communication and the pull requests workflow.
 - [Tools](tools) CLI and desktop tools used in **nanoFramework** development workflows.
 
