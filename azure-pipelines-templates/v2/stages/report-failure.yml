@@ -1,0 +1,29 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Report a build failure to Discord.
+
+parameters:
+  # names of the stages to watch, at least two, all of them have to be part of the pipeline
+  - name: stages
+    type: object
+
+stages:
+- stage: Report_Build_Failure
+  dependsOn: ${{ parameters.stages }}
+  condition: or(failed('${{ join('''), failed(''', parameters.stages) }}'))
+
+  jobs:
+  - job: Report_Build_Failure
+    pool:
+      vmImage: 'ubuntu-latest'
+
+    steps:
+    - checkout: self
+      fetchDepth: 1
+
+    - template: ../../discord-webhook.yml
+      parameters:
+        status: 'failure'
+        webhookUrl: '$(DiscordWebhook)'
+        message: ''

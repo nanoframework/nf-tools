@@ -1,0 +1,169 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Sign, push packages and create GitHub release.
+
+parameters:
+  # list of { project, packageId }
+  - name: packages
+    type: object
+  - name: publishBranches
+    type: object
+    default:
+      - 'refs/heads/develop'
+      - 'refs/heads/main'
+  - name: signClientVersion
+    type: string
+    default: '0.9.1-beta.26608.1'
+  - name: vmImage
+    type: string
+    default: 'windows-latest'
+
+stages:
+- stage: Release_Publish
+  dependsOn: Build
+  condition: >-
+    and(
+      succeeded(),
+      ne(variables['Build.Reason'], 'PullRequest'),
+      ne(variables['StartReleaseCandidate'], 'true'),
+      in(variables['Build.SourceBranch'], '${{ join(''', ''', parameters.publishBranches) }}')
+    )
+
+  # separate jobs so a failed one can be re-run without repeating the ones that succeeded
+  jobs:
+  - job: Sign_Packages
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+    variables:
+      - group: sign-client-credentials
+      - name: DEPLOYABLES_ARTIFACT_NAME
+        value: $[ stageDependencies.Build.Build.outputs['BuildOutputs.DEPLOYABLES_ARTIFACT_NAME'] ]
+
+    steps:
+    - checkout: none
+
+    - task: DownloadPipelineArtifact@2
+      displayName: Download packages
+      inputs:
+        artifact: '$(DEPLOYABLES_ARTIFACT_NAME)'
+        path: '$(Build.ArtifactStagingDirectory)'
+
+    - template: ../steps/sign-packages.yml
+      parameters:
+        signClientVersion: ${{ parameters.signClientVersion }}
+
+    - pwsh: |
+        "##vso[task.setvariable variable=NAME;isOutput=true]deployables-signed-$env:SYSTEM_JOBATTEMPT" | Write-Host
+      name: SignedArtifact
+      displayName: Set signed artifact name
+
+    - task: PublishPipelineArtifact@1
+      displayName: Publish signed packages artifact
+      inputs:
+        targetPath: '$(Build.ArtifactStagingDirectory)'
+        artifactName: '$(SignedArtifact.NAME)'
+        artifactType: pipeline
+
+  # one job per package: nuget.org rejects duplicates, so a re-run must only push what failed
+  - job: Push_NuGet
+    dependsOn: Sign_Packages
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+    strategy:
+      matrix:
+        ${{ each package in parameters.packages }}:
+          ${{ replace(package.packageId, '.', '_') }}:
+            packageId: ${{ package.packageId }}
+
+    variables:
+      - name: MY_NUGET_VERSION
+        value: $[ stageDependencies.Build.Build.outputs['BuildOutputs.NUGET_VERSION'] ]
+      - name: SIGNED_ARTIFACT_NAME
+        value: $[ dependencies.Sign_Packages.outputs['SignedArtifact.NAME'] ]
+
+    steps:
+    - checkout: none
+
+    - task: DownloadPipelineArtifact@2
+      displayName: Download signed packages
+      inputs:
+        artifact: '$(SIGNED_ARTIFACT_NAME)'
+        path: '$(Build.ArtifactStagingDirectory)'
+
+    - task: NuGetCommand@2
+      displayName: Push NuGet package to NuGet
+      inputs:
+        command: push
+        nuGetFeedType: external
+        packagesToPush: '$(Build.ArtifactStagingDirectory)/$(packageId).$(MY_NUGET_VERSION).nupkg'
+        publishFeedCredentials: 'NuGet-$(System.TeamProject)'
+
+  - job: Push_AzureArtifacts
+    dependsOn: Sign_Packages
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+    variables:
+      - name: SIGNED_ARTIFACT_NAME
+        value: $[ dependencies.Sign_Packages.outputs['SignedArtifact.NAME'] ]
+
+    steps:
+    - checkout: none
+
+    - task: DownloadPipelineArtifact@2
+      displayName: Download signed packages
+      inputs:
+        artifact: '$(SIGNED_ARTIFACT_NAME)'
+        path: '$(Build.ArtifactStagingDirectory)'
+
+    - task: NuGetCommand@2
+      displayName: Push NuGet packages to Azure Artifacts
+      inputs:
+        command: push
+        nuGetFeedType: external
+        allowPackageConflicts: true
+        packagesToPush: '$(Build.ArtifactStagingDirectory)/*.nupkg'
+        publishFeedCredentials: 'AzureArtifacts-$(System.TeamProject)'
+
+  - job: GitHub_Release
+    dependsOn:
+      - Sign_Packages
+      - Push_NuGet
+      - Push_AzureArtifacts
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+    variables:
+      - name: MY_NUGET_VERSION
+        value: $[ stageDependencies.Build.Build.outputs['BuildOutputs.NUGET_VERSION'] ]
+      - name: SIGNED_ARTIFACT_NAME
+        value: $[ dependencies.Sign_Packages.outputs['SignedArtifact.NAME'] ]
+      - name: IS_PRERELEASE
+        value: $[ eq(variables['Build.SourceBranch'], 'refs/heads/develop') ]
+
+    steps:
+    - checkout: none
+
+    - task: DownloadPipelineArtifact@2
+      displayName: Download signed packages
+      inputs:
+        artifact: '$(SIGNED_ARTIFACT_NAME)'
+        path: '$(Build.ArtifactStagingDirectory)'
+
+    - task: GitHubRelease@1
+      displayName: Create/Update GitHub release
+      inputs:
+        action: edit
+        gitHubConnection: 'github.com_nano-$(System.TeamProject)'
+        target: '$(Build.SourceVersion)'
+        tagSource: userSpecifiedTag
+        tag: 'v$(MY_NUGET_VERSION)'
+        title: 'v$(MY_NUGET_VERSION)'
+        assets: '$(Build.ArtifactStagingDirectory)/*.nupkg'
+        assetUploadMode: replace
+        isPreRelease: '$(IS_PRERELEASE)'
+        # change log is generated by GitHub workflow (generate-changelog.yml)
+        addChangeLog: false

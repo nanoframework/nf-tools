@@ -1,0 +1,76 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Update dependent repositories. Runs on a version tag, on request (UPDATE_DEPENDENTS),
+# or for a commit on a publish branch flagged with ***UPDATE_DEPENDENTS***.
+# Relies on the nugetPackageName variable.
+
+parameters:
+  - name: dependentRepositories
+    type: string
+    default: ''
+  # steps that run after the dependents update, $(NUGET_VERSION) holds the package version
+  - name: updateDependentsSteps
+    type: stepList
+    default: []
+  - name: publishBranches
+    type: object
+    default:
+      - 'refs/heads/develop'
+      - 'refs/heads/main'
+  - name: vmImage
+    type: string
+    default: 'windows-latest'
+
+stages:
+- stage: Update_Dependents
+  dependsOn:
+    - Build
+    - Release_Publish
+  condition: >-
+    and(
+      not(canceled()),
+      in(dependencies.Build.result, 'Succeeded', 'SucceededWithIssues', 'Skipped'),
+      in(dependencies.Release_Publish.result, 'Succeeded', 'SucceededWithIssues', 'Skipped'),
+      ne(variables['StartReleaseCandidate'], 'true'),
+      or(
+        startsWith(variables['Build.SourceBranch'], 'refs/tags/v'),
+        eq(variables['UPDATE_DEPENDENTS'], 'true'),
+        and(
+          ne(variables['Build.Reason'], 'PullRequest'),
+          in(variables['Build.SourceBranch'], '${{ join(''', ''', parameters.publishBranches) }}'),
+          eq(dependencies.Build.outputs['Build.BuildOutputs.UPDATE_DEPENDENTS_FLAGGED'], 'true')
+        )
+      )
+    )
+
+  jobs:
+  - job: Update_Dependents
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+    variables:
+      # the stage condition decides if this runs, the template has its own check for this variable
+      - name: UPDATE_DEPENDENTS
+        value: 'true'
+      # version from the Build stage or, when that was skipped, from the version tag
+      - name: NUGET_VERSION
+        value: $[ coalesce(stageDependencies.Build.Build.outputs['BuildOutputs.NUGET_VERSION'], replace(variables['Build.SourceBranch'], 'refs/tags/v', '')) ]
+
+    steps:
+    - checkout: self
+      fetchDepth: 1
+
+    - template: ../steps/resolve-package-version.yml
+
+    ##########################################################################################################
+    # dependent libraries that include unit tests should be added to the list in nanoFramework.TestFramework #
+    ##########################################################################################################
+    - ${{ if ne(parameters.dependentRepositories, '') }}:
+      - template: ../../update-dependents.yml
+        parameters:
+          packageName: '$(nugetPackageName)'
+          packageTargetVersion: '$(NUGET_VERSION)'
+          repositoriesToUpdate: ${{ parameters.dependentRepositories }}
+
+    - ${{ parameters.updateDependentsSteps }}

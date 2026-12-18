@@ -1,0 +1,144 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Checkout, checks, versioning, SDK build, unit tests, code analysis and stubs.
+# Relies on the solution, buildConfiguration and buildPlatform variables.
+
+parameters:
+  - name: sdkVersion
+    type: string
+    default: '10.0.x'
+  - name: nugetServiceConnections
+    type: string
+    default: ''
+  - name: nugetConfigPath
+    type: string
+    default: ''
+  - name: gitUser
+    type: string
+    default: nfbot
+  - name: gitEmail
+    type: string
+    default: nanoframework@outlook.com
+  - name: skipSonarCloudAnalysis
+    type: boolean
+    default: false
+  - name: sonarCloudProject
+    type: string
+    default: dummy-key
+  - name: runUnitTests
+    type: boolean
+    default: false
+  - name: unitTestRunsettings
+    type: string
+    default: '$(System.DefaultWorkingDirectory)\.runsettings'
+  - name: unitTestAdaptersPath
+    type: string
+    default: ''
+  - name: minimumExpectedTests
+    type: number
+    default: 0
+  - name: testAgainstInterpreterPr
+    type: boolean
+    default: false
+  - name: localClrRunsettings
+    type: string
+    default: '$(System.DefaultWorkingDirectory)\local_clr.runsettings'
+
+steps:
+- checkout: self
+  submodules: true
+  fetchDepth: 0
+
+- script: |
+    git config --global user.email ${{ parameters.gitEmail }}
+    git config --global user.name ${{ parameters.gitUser }}
+    git config --global core.autocrlf true
+  displayName: Setup git identity
+
+- template: ../../file-checks.yml
+- template: ../install-nbgv-tool.yml
+- template: ../../process-pr-labels.yml
+
+- ${{ if parameters.testAgainstInterpreterPr }}:
+  - template: nanoclr-from-pr.yml
+    parameters:
+      unitTestRunsettings: ${{ parameters.unitTestRunsettings }}
+      localClrRunsettings: ${{ parameters.localClrRunsettings }}
+
+- task: UseDotNet@2
+  displayName: Install .NET SDK
+  inputs:
+    packageType: sdk
+    version: ${{ parameters.sdkVersion }}
+
+- task: NuGetAuthenticate@1
+  displayName: Authenticate NuGet feeds
+  inputs:
+    nuGetServiceConnections: ${{ parameters.nugetServiceConnections }}
+
+- ${{ if not(parameters.skipSonarCloudAnalysis) }}:
+  - task: JavaToolInstaller@1
+    displayName: Set Java 21 for SonarCloud analysis
+    inputs:
+      versionSpec: '21'
+      jdkArchitectureOption: x64
+      jdkSourceOption: PreInstalled
+
+  - task: SonarCloudPrepare@5
+    displayName: Prepare SonarCloud analysis
+    inputs:
+      SonarCloud: 'sonarcloud-$(System.TeamProject)'
+      organization: nanoframework
+      scannerMode: dotnet
+      projectKey: ${{ parameters.sonarCloudProject }}
+      extraProperties: |
+        sonar.exclusions=**/obj/**,**/*.dll
+        sonar.cs.vscoveragexml.reportsPaths=$(Agent.TempDirectory)/**/**.coverage
+        sonar.cs.vstest.reportsPaths=$(Agent.TempDirectory)/**/**.trx
+
+- task: PowerShell@2
+  displayName: Restore projects
+  inputs:
+    targetType: inline
+    script: |
+      $arguments = @('restore', $env:SOLUTION)
+      if (-not [string]::IsNullOrWhiteSpace($env:NUGET_CONFIG_PATH)) {
+        $arguments += @('--configfile', $env:NUGET_CONFIG_PATH)
+      }
+      & dotnet @arguments
+      if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+  env:
+    SOLUTION: $(solution)
+    NUGET_CONFIG_PATH: ${{ parameters.nugetConfigPath }}
+
+- task: DotNetCoreCLI@2
+  displayName: Build projects
+  inputs:
+    command: build
+    projects: '$(solution)'
+    arguments: '--configuration $(buildConfiguration) --no-restore'
+
+# the template skips the tests at runtime when the PR has the 'CI: Skip Unit Tests' label
+- template: ../../run-unit-tests.yml
+  parameters:
+    runUnitTests: ${{ parameters.runUnitTests }}
+    ${{ if parameters.testAgainstInterpreterPr }}:
+      unitTestRunsettings: $(UNIT_TEST_RUNSETTINGS)
+    ${{ else }}:
+      unitTestRunsettings: ${{ parameters.unitTestRunsettings }}
+    pathToCustomTestAdapters: ${{ parameters.unitTestAdaptersPath }}
+    minimumExpectedTests: ${{ parameters.minimumExpectedTests }}
+
+- ${{ if not(parameters.skipSonarCloudAnalysis) }}:
+  - task: SonarCloudAnalyze@5
+    displayName: Run code analysis
+    inputs:
+      jdkversion: 'JAVA_HOME_21_X64'
+
+  - task: SonarCloudPublish@5
+    displayName: Publish quality gate result
+    inputs:
+      pollingTimeoutSec: '300'
+
+- template: stubs.yml

@@ -1,0 +1,43 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Sign and verify the packages in the artifact staging directory.
+# The job has to link the sign-client-credentials variable group.
+
+parameters:
+  - name: signClientVersion
+    type: string
+    default: '0.9.1-beta.26608.1'
+
+steps:
+- task: DotNetCoreCLI@2
+  displayName: Install Sign Client CLI
+  inputs:
+    command: custom
+    custom: tool
+    arguments: install --tool-path $(Agent.TempDirectory)\sign sign --version ${{ parameters.signClientVersion }}
+
+- pwsh: |
+    "##[group]Sign packages" | Write-Host
+    & "$(Agent.TempDirectory)\sign\sign" code azure-key-vault `
+      "*.nupkg" `
+      --base-directory "$(Build.ArtifactStagingDirectory)" `
+      --description "$(Build.Repository.Name)" `
+      --description-url "https://github.com/$(Build.Repository.Name)" `
+      --azure-key-vault-tenant-id "$(SignTenantId)" `
+      --azure-key-vault-client-id "$(SignClientId)" `
+      --azure-key-vault-client-secret "$(SignClientSecret)" `
+      --azure-key-vault-certificate "$(SignKeyVaultCertificate)" `
+      --azure-key-vault-url "$(SignKeyVaultUrl)" `
+      --timestamp-url http://timestamp.digicert.com
+    "##[endgroup]" | Write-Host
+    if ($LASTEXITCODE -ne 0) { throw 'Package signing failed.' }
+
+    foreach ($package in Get-ChildItem -LiteralPath "$(Build.ArtifactStagingDirectory)" -Filter '*.nupkg' -File) {
+      "##[group]Verify $($package.Name)" | Write-Host
+      dotnet nuget verify --all $package.FullName
+      "##[endgroup]" | Write-Host
+      if ($LASTEXITCODE -ne 0) { throw "Package signature verification failed: $($package.Name)" }
+      "Signature verified: $($package.Name)" | Write-Host -ForegroundColor Green
+    }
+  displayName: Sign and verify packages

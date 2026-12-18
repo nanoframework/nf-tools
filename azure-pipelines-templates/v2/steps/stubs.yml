@@ -1,0 +1,47 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Collect the native stubs and publish them on PR builds.
+# Managed only libraries have no stubs, in which case nothing is published.
+
+steps:
+- task: CopyFiles@2
+  condition: >-
+    and(
+      succeeded(),
+      ne(variables['System.PullRequest.PullRequestId'], '')
+    )
+  displayName: Collecting stubs
+  inputs:
+    sourceFolder: $(Build.SourcesDirectory)
+    Contents: |
+      **\Stubs\**\*.cpp
+      **\Stubs\**\*.h
+      **\Stubs\**\*.cmake
+    TargetFolder: '$(Build.ArtifactStagingDirectory)/Stubs'
+    flattenFolders: true
+
+- pwsh: |
+    $stubsPath = Join-Path $env:BUILD_ARTIFACTSTAGINGDIRECTORY 'Stubs'
+    $hasStubs = (Test-Path -LiteralPath $stubsPath) -and @(Get-ChildItem -LiteralPath $stubsPath -File -Recurse).Count -gt 0
+    $suffix = if ([int]$env:SYSTEM_JOBATTEMPT -gt 1) { "-$env:SYSTEM_JOBATTEMPT" } else { "" }
+    "##vso[task.setvariable variable=HAS_STUBS]$($hasStubs.ToString().ToLowerInvariant())" | Write-Host
+    "##vso[task.setvariable variable=STUBS_ARTIFACT_NAME]stubs$suffix" | Write-Host
+  condition: >-
+    and(
+      succeeded(),
+      ne(variables['System.PullRequest.PullRequestId'], '')
+    )
+  displayName: Check for stubs
+
+- task: PublishPipelineArtifact@1
+  condition: >-
+    and(
+      succeeded(),
+      eq(variables['HAS_STUBS'], 'true')
+    )
+  displayName: Publish stubs artifact
+  inputs:
+    targetPath: '$(Build.ArtifactStagingDirectory)/Stubs'
+    artifactName: '$(STUBS_ARTIFACT_NAME)'
+    artifactType: pipeline

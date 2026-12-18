@@ -1,61 +1,95 @@
-# SDK-style class library templates
+# SDK-style class library pipeline templates
 
-Templates in this directory build SDK-style projects. Existing templates outside
-this directory remain available for legacy projects.
+Templates in this directory build SDK-style projects with multi-stage pipelines.
+Existing templates outside this directory remain available for legacy projects.
 
-For one package, use `class-lib-build.yml` to build, optionally test, pack,
-sign, publish artifacts and feeds, and create the GitHub release. Set `solution`,
-`buildConfiguration`, `buildPlatform`, and `nugetPackageName` as for the
-existing templates. `packageId` must match both the project's package ID and
-`nugetPackageName`, which the release template uses to find its asset.
-For example:
+## Usage
 
-```yaml
-variables:
-  solution: 'Example.sln'
-  buildConfiguration: 'Release'
-  buildPlatform: 'Any CPU'
-  nugetPackageName: 'nanoFramework.Example'
-
-steps:
-- template: azure-pipelines-templates/v2/class-lib-build.yml@templates
-  parameters:
-    project: 'src/Example/Example.csproj'
-    packageId: 'nanoFramework.Example'
-    sonarCloudProject: 'example-project'
-```
-
-For multiple packages or custom ordering, use `class-lib-build-only.yml`
-followed by one `class-lib-package.yml` invocation per project and
-`class-lib-publish.yml`. Include `create-github-release.yml` separately when
-required. SDK resolution uses the consumer repository's NuGet configuration;
-authenticate private sources with `nugetServiceConnections` before restore. The .NET SDK
-defaults to `10.0.x` and can be selected with `sdkVersion`; it must satisfy the
-consumer's `global.json`.
+`class-lib-pipeline.yml` is a complete pipeline, used with `extends`. The
+consumer repository only declares its triggers, the `templates` repository
+resource and what is specific to the library:
 
 ```yaml
-steps:
-- template: azure-pipelines-templates/v2/class-lib-build-only.yml@templates
+trigger:
+  branches:
+    include:
+      - main
+      - develop
+      - release-*
+
+pr:
+  autoCancel: true
+
+resources:
+  repositories:
+    - repository: templates
+      type: github
+      name: nanoframework/nf-tools
+      endpoint: nanoframework
+      ref: refs/heads/main
+
+extends:
+  template: azure-pipelines-templates/v2/class-lib-pipeline.yml@templates
   parameters:
-    sonarCloudProject: 'example-project'
-- template: azure-pipelines-templates/v2/class-lib-package.yml@templates
-  parameters:
-    project: 'src/Example/Example.csproj'
-    packageId: 'nanoFramework.Example'
-- template: azure-pipelines-templates/v2/class-lib-publish.yml@templates
+    solution: 'nanoFramework.Example.sln'
+    packages:
+      - project: 'nanoFramework.Example\Example.csproj'
+        packageId: 'nanoFramework.Example'
+    sonarCloudProject: 'nanoframework_lib-Example'
 ```
 
-`v2/install-nbgv-tool.yml` saves the root Nerdbank.GitVersioning package version
-in `MY_NUGET_VERSION` before the build. Packaging does not override the
-project's version and checks that the expected package was created; it passes
-`Build.SourceVersion` as `RepositoryCommit`.
+## Parameters
 
-The composite uses the split publish template's `baseBranchName` gate (default
-`main`) for both NuGet and Azure Artifacts pushes, unlike the legacy
-composite's push on every non-PR branch. It retains the existing GitHub release
-conditions (`main` or `develop`, non-PR), signing and deployables artifact
-behavior. As in the split v2 templates, SDK restore/build and `dotnet pack`
-replace legacy MSBuild components, VersionCop, nuspec packing and native
-checksum/version steps; native contract metadata comes from the built PE.
-SonarCloud analysis and publish failures are not marked `continueOnError` in
-the v2 build template, unlike the legacy composite.
+| Parameter | Default | Notes |
+|---|---|---|
+| `solution` | required | |
+| `packages` | required | list of `{ project, packageId }`, one package is produced and pushed per entry |
+| `nugetPackageName` | first `packageId` | package used when updating dependents |
+| `sonarCloudProject` | `dummy-key` | |
+| `skipSonarCloudAnalysis` | `false` | |
+| `buildConfiguration` | `Release` | |
+| `sdkVersion` | `10.0.x` | must satisfy the consumer's `global.json` |
+| `nugetServiceConnections` | empty | to authenticate private sources before restore |
+| `nugetConfigPath` | empty | |
+| `runUnitTests` | `false` | the `CI: Skip Unit Tests` PR label skips the tests |
+| `unitTestRunsettings` | `.runsettings` at the repository root | |
+| `unitTestAdaptersPath` | empty | |
+| `minimumExpectedTests` | `0` | |
+| `testAgainstInterpreterPr` | `false` | use the nanoCLR built by the PR in `[tested against nanoframework/nf-interpreter#N]` |
+| `localClrRunsettings` | `local_clr.runsettings` at the repository root | used with that nanoCLR |
+| `publishBranches` | `develop` and `main` (full ref names) | branches that sign, push and release |
+| `signClientVersion` | `0.9.1-beta.26608.1` | version of the `sign` .NET tool |
+| `dependentRepositories` | empty | one repository per line |
+| `updateDependentsSteps` | empty | extra steps after updating dependents |
+| `vmImage` | `windows-latest` | failure reporting always runs on `ubuntu-latest` |
+
+The template sets the `DOTNET_NOLOGO`, `solution`, `buildConfiguration`,
+`buildPlatform` and `nugetPackageName` variables.
+
+`updateDependentsSteps` run in the `Update_Dependents` job, with the repository
+checked out and the package version in `$(NUGET_VERSION)`.
+
+The `sign-client-credentials` variable group is linked only by the signing job,
+consumers must not link it. Discord failure reporting is included.
+
+## Stages
+
+| Stage | Runs when |
+|---|---|
+| `Prepare_Release` | `StartReleaseCandidate` is `true` |
+| `Build` | not a `v*` tag, `StartReleaseCandidate` or `UPDATE_DEPENDENTS` run. Builds, tests, packs and publishes the deployables |
+| `Release_Publish` | `Build` succeeded on a publish branch, not a PR. Signs, pushes to NuGet and Azure Artifacts, creates the GitHub release |
+| `Update_Dependents` | `v*` tag, `UPDATE_DEPENDENTS` run, or a commit on a publish branch with `***UPDATE_DEPENDENTS***`. Only present with `dependentRepositories` or `updateDependentsSteps` |
+| `Report_Build_Failure` | any of the above failed |
+
+The signing, push and release steps are separate jobs, so re-running the failed
+ones does not repeat those that succeeded.
+
+## Layout
+
+- `class-lib-pipeline.yml`: variables and stages.
+- `stages/`: one template per stage.
+- `steps/`: the steps the stages are made of.
+- `install-nbgv-tool.yml`: saves the root Nerdbank.GitVersioning package version
+  in `MY_NUGET_VERSION` before the build. Packaging does not override the
+  project's version and checks that the expected package was created.

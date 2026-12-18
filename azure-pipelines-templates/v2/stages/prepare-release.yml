@@ -1,0 +1,24 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+parameters:
+  - name: vmImage
+    type: string
+    default: 'windows-latest'
+
+stages:
+- stage: Prepare_Release
+  dependsOn: []
+  condition: eq(variables['StartReleaseCandidate'], 'true')
+
+  jobs:
+  - job: Prepare_Release
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+    steps:
+    - checkout: self
+      fetchDepth: 0
+
+    - template: ../install-nbgv-tool.yml
+    - template: ../../prepare-release.yml

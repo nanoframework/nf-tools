@@ -1,0 +1,84 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Build, test and pack.
+
+parameters:
+  # list of { project, packageId }
+  - name: packages
+    type: object
+  - name: vmImage
+    type: string
+    default: 'windows-latest'
+  - name: sdkVersion
+    type: string
+    default: '10.0.x'
+  - name: nugetServiceConnections
+    type: string
+    default: ''
+  - name: nugetConfigPath
+    type: string
+    default: ''
+  - name: skipSonarCloudAnalysis
+    type: boolean
+    default: false
+  - name: sonarCloudProject
+    type: string
+    default: dummy-key
+  - name: runUnitTests
+    type: boolean
+    default: false
+  - name: unitTestRunsettings
+    type: string
+    default: '$(System.DefaultWorkingDirectory)\.runsettings'
+  - name: unitTestAdaptersPath
+    type: string
+    default: ''
+  - name: minimumExpectedTests
+    type: number
+    default: 0
+  - name: testAgainstInterpreterPr
+    type: boolean
+    default: false
+  - name: localClrRunsettings
+    type: string
+    default: '$(System.DefaultWorkingDirectory)\local_clr.runsettings'
+
+stages:
+- stage: Build
+  dependsOn: []
+  # release candidates, version tags and UPDATE_DEPENDENTS runs have nothing to build
+  condition: >-
+    and(
+      not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v')),
+      ne(variables['StartReleaseCandidate'], 'true'),
+      ne(variables['UPDATE_DEPENDENTS'], 'true')
+    )
+
+  jobs:
+  - job: Build
+    pool:
+      vmImage: ${{ parameters.vmImage }}
+
+    steps:
+    - template: ../steps/build.yml
+      parameters:
+        sdkVersion: ${{ parameters.sdkVersion }}
+        nugetServiceConnections: ${{ parameters.nugetServiceConnections }}
+        nugetConfigPath: ${{ parameters.nugetConfigPath }}
+        skipSonarCloudAnalysis: ${{ parameters.skipSonarCloudAnalysis }}
+        sonarCloudProject: ${{ parameters.sonarCloudProject }}
+        runUnitTests: ${{ parameters.runUnitTests }}
+        unitTestRunsettings: ${{ parameters.unitTestRunsettings }}
+        unitTestAdaptersPath: ${{ parameters.unitTestAdaptersPath }}
+        minimumExpectedTests: ${{ parameters.minimumExpectedTests }}
+        testAgainstInterpreterPr: ${{ parameters.testAgainstInterpreterPr }}
+        localClrRunsettings: ${{ parameters.localClrRunsettings }}
+
+    - ${{ each package in parameters.packages }}:
+      - template: ../steps/package.yml
+        parameters:
+          project: ${{ package.project }}
+          packageId: ${{ package.packageId }}
+
+    - template: ../steps/build-outputs.yml

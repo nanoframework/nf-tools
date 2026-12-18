@@ -1,0 +1,133 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Complete pipeline for an SDK-style class library, meant to be used with 'extends'.
+# See README.md in this directory.
+
+parameters:
+  - name: solution
+    type: string
+  # list of { project, packageId }
+  - name: packages
+    type: object
+  # empty means the first packageId
+  - name: nugetPackageName
+    type: string
+    default: ''
+  - name: sonarCloudProject
+    type: string
+    default: dummy-key
+  - name: skipSonarCloudAnalysis
+    type: boolean
+    default: false
+  - name: buildConfiguration
+    type: string
+    default: 'Release'
+  - name: sdkVersion
+    type: string
+    default: '10.0.x'
+  - name: nugetServiceConnections
+    type: string
+    default: ''
+  - name: nugetConfigPath
+    type: string
+    default: ''
+  - name: runUnitTests
+    type: boolean
+    default: false
+  - name: unitTestRunsettings
+    type: string
+    default: '$(System.DefaultWorkingDirectory)\.runsettings'
+  - name: unitTestAdaptersPath
+    type: string
+    default: ''
+  - name: minimumExpectedTests
+    type: number
+    default: 0
+  # use the nanoCLR from "[tested against nanoframework/nf-interpreter#N]" in the PR body
+  - name: testAgainstInterpreterPr
+    type: boolean
+    default: false
+  - name: localClrRunsettings
+    type: string
+    default: '$(System.DefaultWorkingDirectory)\local_clr.runsettings'
+  - name: publishBranches
+    type: object
+    default:
+      - 'refs/heads/develop'
+      - 'refs/heads/main'
+  - name: signClientVersion
+    type: string
+    default: '0.9.1-beta.26608.1'
+  # one repository per line
+  - name: dependentRepositories
+    type: string
+    default: ''
+  - name: updateDependentsSteps
+    type: stepList
+    default: []
+  - name: vmImage
+    type: string
+    default: 'windows-latest'
+
+variables:
+  - name: DOTNET_NOLOGO
+    value: true
+  - name: solution
+    value: ${{ parameters.solution }}
+  - name: buildConfiguration
+    value: ${{ parameters.buildConfiguration }}
+  - name: buildPlatform
+    value: 'Any CPU'
+  - name: nugetPackageName
+    value: ${{ coalesce(parameters.nugetPackageName, parameters.packages[0].packageId) }}
+
+stages:
+- template: stages/prepare-release.yml
+  parameters:
+    vmImage: ${{ parameters.vmImage }}
+
+- template: stages/build.yml
+  parameters:
+    packages: ${{ parameters.packages }}
+    vmImage: ${{ parameters.vmImage }}
+    sdkVersion: ${{ parameters.sdkVersion }}
+    nugetServiceConnections: ${{ parameters.nugetServiceConnections }}
+    nugetConfigPath: ${{ parameters.nugetConfigPath }}
+    skipSonarCloudAnalysis: ${{ parameters.skipSonarCloudAnalysis }}
+    sonarCloudProject: ${{ parameters.sonarCloudProject }}
+    runUnitTests: ${{ parameters.runUnitTests }}
+    unitTestRunsettings: ${{ parameters.unitTestRunsettings }}
+    unitTestAdaptersPath: ${{ parameters.unitTestAdaptersPath }}
+    minimumExpectedTests: ${{ parameters.minimumExpectedTests }}
+    testAgainstInterpreterPr: ${{ parameters.testAgainstInterpreterPr }}
+    localClrRunsettings: ${{ parameters.localClrRunsettings }}
+
+- template: stages/release.yml
+  parameters:
+    packages: ${{ parameters.packages }}
+    publishBranches: ${{ parameters.publishBranches }}
+    signClientVersion: ${{ parameters.signClientVersion }}
+    vmImage: ${{ parameters.vmImage }}
+
+- ${{ if or(ne(parameters.dependentRepositories, ''), gt(length(parameters.updateDependentsSteps), 0)) }}:
+  - template: stages/update-dependents.yml
+    parameters:
+      dependentRepositories: ${{ parameters.dependentRepositories }}
+      updateDependentsSteps: ${{ parameters.updateDependentsSteps }}
+      publishBranches: ${{ parameters.publishBranches }}
+      vmImage: ${{ parameters.vmImage }}
+
+- template: stages/report-failure.yml
+  parameters:
+    ${{ if or(ne(parameters.dependentRepositories, ''), gt(length(parameters.updateDependentsSteps), 0)) }}:
+      stages:
+        - Prepare_Release
+        - Build
+        - Release_Publish
+        - Update_Dependents
+    ${{ else }}:
+      stages:
+        - Prepare_Release
+        - Build
+        - Release_Publish

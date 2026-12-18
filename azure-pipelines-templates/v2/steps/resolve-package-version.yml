@@ -1,0 +1,29 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# A manual run on a branch (UPDATE_DEPENDENTS) has no version in NUGET_VERSION,
+# use the latest one published: stable on main, preview on develop.
+# Relies on the nugetPackageName and NUGET_VERSION variables.
+
+steps:
+- pwsh: |
+    $version = $env:NUGET_VERSION
+    if ($env:BUILD_SOURCEBRANCH -notlike 'refs/tags/*' -and $version -notmatch '^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$') {
+      $packageId = '$(nugetPackageName)'.ToLowerInvariant()
+      $versions = @((Invoke-RestMethod "https://api.nuget.org/v3-flatcontainer/$packageId/index.json").versions)
+
+      switch ($env:BUILD_SOURCEBRANCH) {
+        'refs/heads/main' { $versions = @($versions | Where-Object { $_ -notmatch '-' }) }
+        'refs/heads/develop' { $versions = @($versions | Where-Object { $_ -match '-preview' }) }
+        default { throw "UPDATE_DEPENDENTS is only supported on main, develop or a version tag, not on '$_'." }
+      }
+
+      if ($versions.Count -eq 0) {
+        throw "No published version of $packageId found for '$env:BUILD_SOURCEBRANCH'."
+      }
+
+      $version = $versions[-1]
+      "##vso[task.setvariable variable=NUGET_VERSION]$version" | Write-Host
+    }
+    "Updating dependents to version: $version" | Write-Host -ForegroundColor Cyan
+  displayName: Resolve package version

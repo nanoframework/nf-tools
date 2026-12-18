@@ -37,13 +37,14 @@ steps:
     displayName: Get NuGet build number
     inputs:
       targetType: 'inline'
+      pwsh: true
       script: |
         if ([string]::IsNullOrWhiteSpace($env:NBGV_NuGetPackageVersion)) {
             throw "NBGV_NuGetPackageVersion is not set. 'nbgv cloud -a' must run before this step."
         }
 
-        Write-Host "NuGet build is: $env:NBGV_NuGetPackageVersion"
-        Write-Host "Assembly version is: $env:NBGV_AssemblyVersion"
+        "NuGet build is: $env:NBGV_NuGetPackageVersion" | Write-Host -ForegroundColor Cyan
+        "Assembly version is: $env:NBGV_AssemblyVersion" | Write-Host -ForegroundColor Cyan
 
         # MY_NUGET_VERSION is kept as an alias for steps that consume it (GitHub release, update dependents)
-        Write-Host "$("##vso[task.setvariable variable=MY_NUGET_VERSION]")$env:NBGV_NuGetPackageVersion"
+        "##vso[task.setvariable variable=MY_NUGET_VERSION]$env:NBGV_NuGetPackageVersion" | Write-Host

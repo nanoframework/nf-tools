@@ -1,0 +1,23 @@
+# Copyright (c) .NET Foundation and Contributors.
+# See LICENSE file in the project root for full license information.
+
+# Set the stage outputs consumed by the following stages and publish the deployables.
+# Later stages read them from stageDependencies.Build.Build.outputs['BuildOutputs.<name>'].
+
+steps:
+- pwsh: |
+    $suffix = if ([int]$env:SYSTEM_JOBATTEMPT -gt 1) { "-$env:SYSTEM_JOBATTEMPT" } else { "" }
+    "##vso[task.setvariable variable=DEPLOYABLES_ARTIFACT_NAME;isOutput=true]deployables$suffix" | Write-Host
+    "##vso[task.setvariable variable=NUGET_VERSION;isOutput=true]$env:MY_NUGET_VERSION" | Write-Host
+    $message = git log -1 --format=%B | Out-String
+    $flagged = $message.IndexOf('***UPDATE_DEPENDENTS***', [StringComparison]::OrdinalIgnoreCase) -ge 0
+    "##vso[task.setvariable variable=UPDATE_DEPENDENTS_FLAGGED;isOutput=true]$($flagged.ToString().ToLowerInvariant())" | Write-Host
+  name: BuildOutputs
+  displayName: Set stage outputs
+
+- task: PublishPipelineArtifact@1
+  displayName: Publish deployables artifacts
+  inputs:
+    targetPath: '$(Build.ArtifactStagingDirectory)'
+    artifactName: '$(BuildOutputs.DEPLOYABLES_ARTIFACT_NAME)'
+    artifactType: pipeline

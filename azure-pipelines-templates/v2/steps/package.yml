@@ -9,13 +9,7 @@ parameters:
 
 steps:
 - task: PowerShell@2
-  displayName: Pack SDK project
-  condition: >-
-    and(
-      succeeded(),
-      eq(variables['StartReleaseCandidate'], false),
-      not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
-    )
+  displayName: Pack ${{ parameters.packageId }}
   inputs:
     targetType: inline
     script: |
