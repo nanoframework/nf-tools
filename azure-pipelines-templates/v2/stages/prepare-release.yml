@@ -9,7 +9,12 @@ parameters:
 stages:
 - stage: Prepare_Release
   dependsOn: []
-  condition: eq(variables['StartReleaseCandidate'], 'true')
+  # version tags only update dependents, there is no release candidate to prepare from them
+  condition: >-
+    and(
+      eq(variables['StartReleaseCandidate'], 'true'),
+      not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+    )
 
   jobs:
   - job: Prepare_Release

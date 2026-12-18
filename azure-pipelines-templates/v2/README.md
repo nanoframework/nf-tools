@@ -76,7 +76,7 @@ consumers must not link it. Discord failure reporting is included.
 
 | Stage | Runs when |
 |---|---|
-| `Prepare_Release` | `StartReleaseCandidate` is `true` |
+| `Prepare_Release` | `StartReleaseCandidate` is `true`, not on a `v*` tag |
 | `Build` | not a `v*` tag, `StartReleaseCandidate` or `UPDATE_DEPENDENTS` run. Builds, tests, packs and publishes the deployables |
 | `Release_Publish` | `Build` succeeded on a publish branch, not a PR. Signs, pushes to NuGet and Azure Artifacts, creates the GitHub release |
 | `Update_Dependents` | `v*` tag, `UPDATE_DEPENDENTS` run, or a commit on a publish branch with `***UPDATE_DEPENDENTS***`. Only present with `dependentRepositories` or `updateDependentsSteps` |
