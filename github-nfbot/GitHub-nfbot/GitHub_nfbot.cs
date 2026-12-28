@@ -1006,13 +1006,14 @@ namespace nanoFramework.Tools.GitHub
                                         // get files changed in this PR
                                         IReadOnlyList<PullRequestFile> prFiles = await _octokitClient.PullRequest.Files(_gitOwner, payload.repository.name.ToString(), (int)pr.Number);
 
-                                        // check if nuspec was changed (reason to publish a new release)
+                                        // check if nuspec or the package dependencies of a SDK-style project were changed (reason to publish a new release)
                                         // otherwise skip as they are either in the Test or Benchmark or development dependencies
                                         bool nuspecWasChanged = prFiles.Any(f => f.FileName.EndsWith(".nuspec"));
 
-                                        if (!nuspecWasChanged)
+                                        if (!nuspecWasChanged
+                                            && !await PackageDependenciesChangedAsync(pr, prFiles))
                                         {
-                                            log.LogInformation($"nuspec wasn't changed skipping CI build.");
+                                            log.LogInformation($"nuspec and package dependencies weren't changed, skipping CI build.");
 
                                             // DON'T publish a new release
                                             publishReleaseFlag = false;
@@ -1410,29 +1411,31 @@ namespace nanoFramework.Tools.GitHub
 
             var nuspecFilesInRepo = await _octokitClient.Search.SearchCode(nuspecQuery);
 
-            // sanity checks            
-            if (nuspecFilesInRepo.TotalCount < 1)
-            {
-                return StartReleaseResult.Failed;
-            }
-
             // filter out any DELIVERABLES nuspec
-            var nuspecFiles = nuspecFilesInRepo.Items.Where(f => !f.Name.Contains("DELIVERABLES"));
+            var nuspecFiles = nuspecFilesInRepo.Items.Where(f => !f.Name.Contains("DELIVERABLES")).ToList();
 
-            if (nuspecFiles.Count() < 1)
+            if (nuspecFiles.Count > 0)
             {
-                return StartReleaseResult.Failed;
-            }
-
-            foreach (var nuspecFile in nuspecFiles)
-            {
-                // get content of nuspec
-                string nuspecContent = Encoding.UTF8.GetString(await _octokitClient.Repository.Content.GetRawContent(_gitOwner, repositoryName, nuspecFile.Path));
-
-                if (nuspecContent.Contains("-preview"))
+                foreach (var nuspecFile in nuspecFiles)
                 {
-                    // still have preview references
-                    return StartReleaseResult.WatchoutConditions;
+                    // get content of nuspec
+                    string nuspecContent = Encoding.UTF8.GetString(await _octokitClient.Repository.Content.GetRawContent(_gitOwner, repositoryName, nuspecFile.Path));
+
+                    if (nuspecContent.Contains("-preview"))
+                    {
+                        // still have preview references
+                        return StartReleaseResult.WatchoutConditions;
+                    }
+                }
+            }
+            else
+            {
+                // SDK-style repositories don't have nuspec files
+                var result = await CheckProjectsForPreviewDependenciesAsync(repositoryName);
+
+                if (result != StartReleaseResult.Executed)
+                {
+                    return result;
                 }
             }
 
@@ -1486,6 +1489,67 @@ namespace nanoFramework.Tools.GitHub
             }
 
             return StartReleaseResult.Failed;
+        }
+
+        /// <returns><see cref="StartReleaseResult.Executed"/> if the release can go ahead.</returns>
+        private static async Task<StartReleaseResult> CheckProjectsForPreviewDependenciesAsync(string repositoryName)
+        {
+            var repository = await _octokitClient.Repository.Get(_gitOwner, repositoryName);
+            var tree = await _octokitClient.Git.Tree.GetRecursive(_gitOwner, repositoryName, repository.DefaultBranch);
+
+            bool packageFound = false;
+
+            foreach (var item in tree.Tree.Where(t => t.Path.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase)))
+            {
+                var dependencies = PackageDependencies.Read(await _octokitClient.Repository.Content.GetRawContent(_gitOwner, repositoryName, item.Path));
+
+                if (dependencies == null)
+                {
+                    continue;
+                }
+
+                if (PackageDependencies.HasPreview(dependencies))
+                {
+                    // still have preview references
+                    return StartReleaseResult.WatchoutConditions;
+                }
+
+                packageFound = true;
+            }
+
+            return packageFound ? StartReleaseResult.Executed : StartReleaseResult.Failed;
+        }
+
+        private static async Task<bool> PackageDependenciesChangedAsync(
+            Octokit.PullRequest pr,
+            IReadOnlyList<PullRequestFile> prFiles)
+        {
+            var projects = prFiles
+                .Where(f => f.Status == "modified" && f.FileName.EndsWith(".csproj", StringComparison.OrdinalIgnoreCase))
+                .ToList();
+
+            if (projects.Count == 0)
+            {
+                return false;
+            }
+
+            // compare against the merge base, as the base branch may have moved on meanwhile
+            var comparison = await _octokitClient.Repository.Commit.Compare(pr.Base.Repository.Id, pr.Base.Sha, pr.Head.Sha);
+            string owner = pr.Base.Repository.Owner.Login;
+            string repositoryName = pr.Base.Repository.Name;
+
+            foreach (var project in projects)
+            {
+                byte[] before = await _octokitClient.Repository.Content.GetRawContentByRef(owner, repositoryName, project.FileName, comparison.MergeBaseCommit.Sha);
+                byte[] after = await _octokitClient.Repository.Content.GetRawContentByRef(owner, repositoryName, project.FileName, pr.Head.Sha);
+
+                if (PackageDependencies.HaveChanged(before, after))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static async Task<StartReleaseResult> UpdateDependentsAsync(string repositoryName, ILogger log)
