@@ -57,8 +57,8 @@ jobs:
             Write-Host ($output -join "`n")
             exit $LASTEXITCODE
           }
-          # skip the header lines
-          $projects = @($output | Where-Object { $_ -match '\.\w*proj$' })
+          # skip the header lines and shared projects, which have no packages
+          $projects = @($output | Where-Object { $_ -match '\.\w*proj$' -and $_ -notmatch '\.shproj$' })
           if ($projects.Count -eq 0) { throw "No projects found in $($solution.Name)." }
 
           $missing = @()

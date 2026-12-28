@@ -4,6 +4,7 @@
 
 - [Legacy workflows (v1)](#legacy-workflows-v1)
 - [SDK-style package check (v2)](#sdk-style-package-check-v2)
+- [SDK-style lock file check (v2)](#sdk-style-lock-file-check-v2)
 - [SDK-style dependency update (v2)](#sdk-style-dependency-update-v2)
 
 ## Legacy workflows (v1)
@@ -16,8 +17,7 @@ The unversioned `check-package-lock.yml`, `check-packages-updated.yml`, and
 
 `check-packages-updated-v2.yml` checks SDK-style solutions using the same approach
 as v1: restore, try upgrading packages in the disposable checkout, then fail if
-Git reports changes. Nothing is committed or pushed. There is no separate v2
-lock-check workflow.
+Git reports changes. Nothing is committed or pushed.
 
 ```yaml
 permissions:
@@ -58,6 +58,28 @@ The workflow does not install legacy build components or create dependency PRs.
 Retain the consumer's build/test checks; this check does not qualify package or
 runtime compatibility. Pin the reusable workflow to a reviewed commit for
 reproducible consumption.
+
+## SDK-style lock file check (v2)
+
+`check-package-lock-v2.yml` fails if a project in the solution has no
+`packages.lock.json`, and lists the ones that don't. Shared projects (`.shproj`)
+are skipped. The check has the same name as in v1, `package.lock exists`, so
+branch protection rules don't have to change.
+
+```yaml
+permissions:
+  contents: read
+
+jobs:
+  check_package_lock:
+    uses: nanoframework/nf-tools/.github/workflows/check-package-lock-v2.yml@main
+    with:
+      solution: MyLibrary.slnx
+```
+
+It takes the `solution_location`, `solution` and `sdkVersion` inputs of the package
+check. Submodules are not checked out, so a solution that includes projects from a
+submodule fails.
 
 ## SDK-style dependency update (v2)
 
