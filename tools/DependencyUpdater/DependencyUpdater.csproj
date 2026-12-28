@@ -1,0 +1,55 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GeneratePackageOnBuild>True</GeneratePackageOnBuild>
+    <PackageId>nanodu</PackageId>
+    <Authors>.NET nanoFramework project contributors</Authors>
+    <Company>.NET nanoFramework</Company>
+    <Description>.NET tool to update the NuGet dependencies of SDK-style .NET nanoFramework projects. This is meant to be used in nanoFramework CI-CD pipelines.</Description>
+    <Copyright>Copyright (c) .NET Foundation and Contributors</Copyright>
+    <PackageProjectUrl>https://github.com/nanoframework/nf-tools</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/nanoframework/nf-tools</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageIcon>nf-logo.png</PackageIcon>
+    <PackageLicenseFile>LICENSE.md</PackageLicenseFile>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>nanodu</ToolCommandName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- v1 and the tests are projects on their own -->
+    <Compile Remove="v1\**;DependencyUpdater.Tests\**" />
+    <EmbeddedResource Remove="v1\**;DependencyUpdater.Tests\**" />
+    <None Remove="v1\**;DependencyUpdater.Tests\**" />
+    <Content Remove="v1\**;DependencyUpdater.Tests\**" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\assets\nf-logo.png" Pack="True" PackagePath="\" />
+    <None Include="..\..\LICENSE.md" Pack="True" PackagePath="\" />
+    <None Include="README.md" Pack="True" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="CliWrap" Version="3.12.0" />
+    <PackageReference Include="Nerdbank.GitVersioning" Version="3.10.94">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+    <PackageReference Include="NuGet.Protocol" Version="8.0.1" />
+    <PackageReference Include="Octokit" Version="14.0.0" />
+    <PackageReference Include="System.CommandLine" Version="3.0.1" />
+    <!-- pinned to override the vulnerable version pulled in by NuGet.Protocol -->
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="11.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="DependencyUpdater.Tests" />
+  </ItemGroup>
+
+</Project>
