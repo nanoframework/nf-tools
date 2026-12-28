@@ -69,6 +69,11 @@ The template sets the `DOTNET_NOLOGO`, `solution`, `buildConfiguration`,
 `updateDependentsSteps` run in the `Update_Dependents` job, with the repository
 checked out and the package version in `$(NUGET_VERSION)`.
 
+Builds of `publishBranches`, except PRs, also set `PublicRelease` to `true`, so the
+package version, tag and release title don't have the commit hash, even if the
+branch is missing from `publicReleaseRefSpec` in the consumer's `version.json`.
+All other builds follow `version.json`.
+
 The `sign-client-credentials` variable group is linked only by the signing job,
 consumers must not link it. Discord failure reporting is included.
 
@@ -91,5 +96,6 @@ ones does not repeat those that succeeded.
 - `stages/`: one template per stage.
 - `steps/`: the steps the stages are made of.
 - `install-nbgv-tool.yml`: saves the root Nerdbank.GitVersioning package version
-  in `MY_NUGET_VERSION` before the build. Packaging does not override the
+  in `MY_NUGET_VERSION` before the build, and fails if a public release version
+  has the commit hash. Packaging does not override the
   project's version and checks that the expected package was created.

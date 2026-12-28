@@ -81,6 +81,11 @@ variables:
     value: 'Any CPU'
   - name: nugetPackageName
     value: ${{ coalesce(parameters.nugetPackageName, parameters.packages[0].packageId) }}
+  # read by nbgv and MSBuild: leaves the commit hash out of the versions that get published,
+  # even if the branch is missing from publicReleaseRefSpec in version.json
+  - ${{ if and(ne(variables['Build.Reason'], 'PullRequest'), containsValue(parameters.publishBranches, variables['Build.SourceBranch'])) }}:
+    - name: PublicRelease
+      value: true
 
 stages:
 - template: stages/prepare-release.yml

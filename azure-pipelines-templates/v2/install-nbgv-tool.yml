@@ -39,12 +39,18 @@ steps:
       targetType: 'inline'
       pwsh: true
       script: |
-        if ([string]::IsNullOrWhiteSpace($env:NBGV_NuGetPackageVersion)) {
-            throw "NBGV_NuGetPackageVersion is not set. 'nbgv cloud -a' must run before this step."
+        # don't use NBGV_NuGetPackageVersion: 'nbgv cloud' ignores PublicRelease, 'nbgv get-version' and the build don't
+        $version = nbgv get-version -v NuGetPackageVersion
+        if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($version)) {
+            throw "Could not get the NuGet package version from nbgv."
         }
 
-        "NuGet build is: $env:NBGV_NuGetPackageVersion" | Write-Host -ForegroundColor Cyan
+        if ($env:PUBLICRELEASE -eq 'true' -and $version -match '[.-]g[0-9a-f]{7,}$') {
+            throw "Version '$version' has the commit hash, it can't be used for a public release."
+        }
+
+        "NuGet build is: $version" | Write-Host -ForegroundColor Cyan
         "Assembly version is: $env:NBGV_AssemblyVersion" | Write-Host -ForegroundColor Cyan
 
-        # MY_NUGET_VERSION is kept as an alias for steps that consume it (GitHub release, update dependents)
-        "##vso[task.setvariable variable=MY_NUGET_VERSION]$env:NBGV_NuGetPackageVersion" | Write-Host
+        # MY_NUGET_VERSION is consumed by the following steps (packaging, GitHub release, update dependents)
+        "##vso[task.setvariable variable=MY_NUGET_VERSION]$version" | Write-Host
