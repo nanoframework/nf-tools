@@ -1,0 +1,82 @@
+# Copyright (c) .NET Foundation and Contributors
+# See LICENSE file in the project root for full license information.
+
+# For SDK-style projects. Legacy .nfproj repositories use check-package-lock.yml.
+name: Check if packages.lock.json file(s) exist
+
+on:
+  workflow_call:
+    inputs:
+      solution_location:
+        default: .
+        type: string
+      solution:
+        description: Solution path relative to solution_location; empty selects the only top-level solution.
+        default: ''
+        type: string
+      sdkVersion:
+        default: 10.0.x
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  check_package_lock_file:
+    # same name as v1, branch protection rules require it
+    name: package.lock exists
+    timeout-minutes: 5
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: ${{ inputs.sdkVersion }}
+      - name: Check lock files
+        shell: pwsh
+        env:
+          SOLUTION_LOCATION: ${{ inputs.solution_location }}
+          SOLUTION: ${{ inputs.solution }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Set-Location -LiteralPath $env:SOLUTION_LOCATION
+          $solutions = if ($env:SOLUTION) {
+            @(Get-ChildItem -Path $env:SOLUTION -File)
+          } else {
+            @(Get-ChildItem -File | Where-Object { $_.Extension -in @('.sln', '.slnx') })
+          }
+          if (@($solutions).Count -ne 1 -or $solutions.Extension -notin @('.sln', '.slnx')) {
+            throw 'Specify exactly one .sln or .slnx solution.'
+          }
+          $solution = $solutions[0]
+
+          $output = dotnet sln $solution.FullName list
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host ($output -join "`n")
+            exit $LASTEXITCODE
+          }
+          # skip the header lines
+          $projects = @($output | Where-Object { $_ -match '\.\w*proj$' })
+          if ($projects.Count -eq 0) { throw "No projects found in $($solution.Name)." }
+
+          $missing = @()
+          foreach ($project in $projects) {
+            $projectPath = Join-Path $solution.DirectoryName $project
+            $folder = Split-Path $projectPath
+            $name = [IO.Path]::GetFileNameWithoutExtension($projectPath).Replace(' ', '_')
+
+            # NuGet also accepts a lock file with the project name
+            $found = @('packages.lock.json', "packages.$name.lock.json") |
+              Where-Object { Test-Path -LiteralPath (Join-Path $folder $_) -PathType Leaf }
+            if (-not $found) { $missing += $project }
+          }
+
+          if ($missing) {
+            Write-Host 'These projects have no packages.lock.json:'
+            Write-Host ($missing -join "`n")
+            Write-Host "Set RestorePackagesWithLockFile to true in them, run 'dotnet restore' and commit the lock files."
+            exit 1
+          }
+          Write-Host "All projects have a lock file ($($projects.Count) checked)."
