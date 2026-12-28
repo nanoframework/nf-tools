@@ -20,15 +20,15 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Content Include="..\..\assets\nf-logo.png" />
+    <Content Include="..\..\..\assets\nf-logo.png" />
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\assets\nf-logo.png">
+    <None Include="..\..\..\assets\nf-logo.png">
       <Pack>True</Pack>
       <PackagePath>\</PackagePath>
     </None>
-    <None Include="..\..\LICENSE.md">
+    <None Include="..\..\..\LICENSE.md">
       <Pack>True</Pack>
       <PackagePath></PackagePath>
     </None>

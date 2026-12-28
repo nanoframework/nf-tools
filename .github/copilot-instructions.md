@@ -27,11 +27,11 @@
   ```
 - Run the DependencyUpdater tests:
   ```powershell
-  dotnet test .\tools\DependencyUpdater\DependencyUpdater.Tests\DependencyUpdater.Tests.csproj --configuration Release
+  dotnet test .\tools\DependencyUpdater\v1\DependencyUpdater.Tests\DependencyUpdater.Tests.csproj --configuration Release
   ```
 - Run one DependencyUpdater MSTest:
   ```powershell
-  dotnet test .\tools\DependencyUpdater\DependencyUpdater.Tests\DependencyUpdater.Tests.csproj --filter "FullyQualifiedName=Namespace.ClassName.TestMethodName"
+  dotnet test .\tools\DependencyUpdater\v1\DependencyUpdater.Tests\DependencyUpdater.Tests.csproj --filter "FullyQualifiedName=Namespace.ClassName.TestMethodName"
   ```
 - Replace `Namespace.ClassName.TestMethodName` with the fully qualified name reported by the test class. There is currently no test project or configured formatter/linter for VersionCop.
 - CI for VersionCop and other tools is split by changed paths in `azure-pipelines.yml`; Release builds use Nerdbank.GitVersioning and require `-p:PublicRelease=true` for public package versions.

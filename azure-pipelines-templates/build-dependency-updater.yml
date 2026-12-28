@@ -1,0 +1,160 @@
+# Copyright (c) .NET Foundation and Contributors
+# See LICENSE file in the project root for full license information.
+
+# Build, test, sign and publish a version of the nanodu .NET tool.
+# Expects a Check_Build_Options job with a TargetsToBuild step.
+
+parameters:
+  - name: jobName
+    type: string
+  # folder of the solution, relative to the repository root
+  - name: folder
+    type: string
+  # output variable of the Check_Build_Options job that requests this build
+  - name: changedVariable
+    type: string
+  # pipeline variable to request this build manually
+  - name: forceVariable
+    type: string
+
+jobs:
+- job: ${{ parameters.jobName }}
+  condition: >-
+    or(
+      eq(dependencies.Check_Build_Options.outputs['TargetsToBuild.${{ parameters.changedVariable }}'], true),
+      eq(variables['${{ parameters.forceVariable }}'], 'true')
+    )
+  dependsOn:
+    Check_Build_Options
+
+  pool:
+    vmImage: 'windows-2022'
+
+  variables:
+    - group: sign-client-credentials
+    - name: DOTNET_NOLOGO
+      value: true
+
+  steps:
+  
+  - checkout: self
+    persistCredentials: true
+
+  # relative to the folder of this template
+  - template: install-nuget.yml
+
+  - task: NuGetCommand@2
+    displayName: Restore NuGet packages
+    condition: succeeded()
+    retryCountOnTaskFailure: 5
+    inputs:
+      restoreSolution: $(System.DefaultWorkingDirectory)/${{ parameters.folder }}/DependencyUpdater.sln
+      feedsToUse: select
+      includeNuGetOrg: true
+
+  - script: dotnet build DependencyUpdater.sln -c Release -p:Platform="Any CPU" -p:PublicRelease=true --no-restore /t:build,pack
+    displayName: Build NuGet package
+    condition: succeeded()
+    workingDirectory: '$(System.DefaultWorkingDirectory)/${{ parameters.folder }}'
+
+  - task: DotNetCoreCLI@2
+    condition: succeeded()
+    displayName: 'Running Unit Tests'
+    inputs:
+      command: 'test'
+      projects: |
+        ${{ parameters.folder }}/DependencyUpdater.Tests/*.csproj
+      arguments: '--configuration Release --collect "XPlat Code coverage"'
+      testRunTitle: 'Unit Tests'
+
+  # First install the tool on the machine, then run it
+  - script: |
+      dotnet tool install -g dotnet-reportgenerator-globaltool
+      reportgenerator -reports:$(Agent.WorkFolder)/**/coverage.cobertura.xml -targetdir:$(Build.SourcesDirectory)/CodeCoverage "-reporttypes:HtmlInline_AzurePipelines;Cobertura"
+    displayName: 'Create code coverage report'
+    condition: always()
+     
+  - task: PublishCodeCoverageResults@2
+    displayName: 'Publish code coverage results'
+    inputs:
+      summaryFileLocation: '$(Build.SourcesDirectory)/CodeCoverage/Cobertura.xml'
+    condition: always()
+
+  - task: CopyFiles@2
+    condition: succeeded()
+    displayName: Collecting deployable artifacts
+    inputs:
+      sourceFolder: $(Agent.BuildDirectory)
+      Contents: |
+        **\nanodu*.nupkg
+      TargetFolder: '$(Build.ArtifactStagingDirectory)'
+      flattenFolders: true
+
+  - task: PowerShell@2
+    condition: >-
+      and(
+        succeeded(),
+        eq(variables['StartReleaseCandidate'], false),
+        not(startsWith(variables['Build.SourceBranch'], 'refs/tags/v'))
+      )
+    displayName: Check deployable artifacts
+    inputs:
+      targetType: 'inline'
+      script: |
+
+        $artifacts = (Get-ChildItem -Path "$env:Build_ArtifactStagingDirectory" -Recurse)
+
+        if ($artifacts.Count -eq 0)
+        {
+            Write-Error "No deployable artifacts found!"
+            Exit 1
+        }
+
+  - task: DotNetCoreCLI@2
+    displayName: Install Sign Client CLI
+    condition: succeeded()
+    inputs:
+      command: custom
+      custom: tool
+      arguments: install --tool-path . sign --version 0.9.1-beta.23530.1
+  
+  - pwsh: |
+      .\sign code azure-key-vault `
+      "**/*.nupkg" `
+      --base-directory "$(Build.ArtifactStagingDirectory)" `
+      --description ".NET nanoFramework DependencyUpdater" `
+      --description-url "https://github.com/$env:Build_Repository_Name" `
+      --azure-key-vault-tenant-id "$(SignTenantId)" `
+      --azure-key-vault-client-id "$(SignClientId)" `
+      --azure-key-vault-client-secret "$(SignClientSecret)" `
+      --azure-key-vault-certificate "$(SignKeyVaultCertificate)" `
+      --azure-key-vault-url "$(SignKeyVaultUrl)" `
+      --timestamp-url http://timestamp.digicert.com
+    displayName: Sign packages
+    continueOnError: true
+    condition: succeeded()
+
+  # publish artifacts (only possible if this is not a PR originated on a fork)
+  - task: PublishPipelineArtifact@1
+    condition: succeeded()
+    displayName: Publish deployables artifacts
+    inputs:
+      targetPath: '$(Build.ArtifactStagingDirectory)'
+      artifactName: deployables
+      artifactType: pipeline
+
+  # push NuGet packages to NuGet
+  - task: NuGetCommand@2
+    displayName: Push NuGet packages to NuGet
+    condition: >-
+      and(
+        succeeded(),
+        eq(variables['System.PullRequest.PullRequestId'], '')
+      )
+    continueOnError: true
+    inputs:
+      command: push
+      nuGetFeedType: external
+      packagesToPush: '$(Build.ArtifactStagingDirectory)/*.nupkg'
+      includeSymbols: true
+      publishFeedCredentials: 'NuGet-$(System.TeamProject)'
