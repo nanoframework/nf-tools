@@ -16,7 +16,7 @@ on:
         default: 10.0.x
         type: string
       prerelease:
-        description: 'dotnet-outdated prerelease policy: Auto, Always, or Never.'
+        description: 'Prerelease policy: Auto, Always, or Never.'
         default: Auto
         type: string
 
@@ -27,18 +27,21 @@ jobs:
   check_nugets_using_latest_version:
     name: SDK NuGets using latest version
     timeout-minutes: 15
-    runs-on: windows-2022
+    runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: actions/setup-dotnet@v5
         with:
-          dotnet-version: ${{ inputs.sdkVersion }}
+          # nanodu runs on .NET 10
+          dotnet-version: |
+            ${{ inputs.sdkVersion }}
+            10.0.x
       - name: Install package updater
         shell: pwsh
         run: |
-          dotnet tool install dotnet-outdated-tool --version 4.9.0 --tool-path "$env:RUNNER_TEMP\dotnet-tools"
+          dotnet tool install nanodu --version '2.*' --tool-path "$env:RUNNER_TEMP\dotnet-tools"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Check NuGets updated
         shell: pwsh
@@ -62,21 +65,15 @@ jobs:
 
           # Changes are confined to this disposable checkout, like the v1 NuGet check.
           $env:RestoreLockedMode = 'false'
-          dotnet restore $solution --use-lock-file
+
+          # Same tool and rules as the update workflow, so both agree on what is up to date.
+          $options = @('--local-update', '--solutions-to-check', $solution)
+          if ($env:PRERELEASE -eq 'Always') { $options += '--preview-packages' }
+          if ($env:PRERELEASE -eq 'Never') { $options += '--stable-packages' }
+          & "$env:RUNNER_TEMP\dotnet-tools\nanodu.exe" @options
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-          # dotnet-outdated can report success when a package is unavailable at its sources.
-          $sourceJson = dotnet list $solution package --outdated --format json --include-prerelease --no-restore
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $sourceReport = ($sourceJson -join "`n") | ConvertFrom-Json
-          foreach ($package in $sourceReport.projects.frameworks.topLevelPackages) {
-            if (-not $package.resolvedVersion -or $package.latestVersion -notmatch '^\d+\.\d+') {
-              throw "Unable to resolve $($package.id). Check NuGet sources and credentials."
-            }
-          }
-
-          & "$env:RUNNER_TEMP\dotnet-tools\dotnet-outdated.exe" $solution --upgrade --no-restore --pre-release $env:PRERELEASE --exclude nanoFramework.NET.Sdk
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          # nanodu only restores when it updates something; this catches missing or stale lock files.
           dotnet restore $solution --use-lock-file --force-evaluate
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
